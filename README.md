@@ -12,7 +12,7 @@ A personal to-read tracker that watches Libby/OverDrive e-book availability acro
 
 ## Status
 
-**Milestone 1 complete** — core tracker: passcode auth, library management, search-as-you-type across your libraries, book list with per-library availability, "check now", and Libby deep links. See [PLAN.md](PLAN.md) for the full roadmap (M2: scheduler + notifications, M3: Obsidian import, M4: PWA + barcode scan).
+**Milestones 1–2 complete** — core tracker (passcode auth, library management, search-as-you-type, per-library availability, Libby deep links) plus scheduled checks and notifications: an in-process scheduler with configurable frequency, unavailable→available detection, email (Resend) + web push, a notification log, status filters, and a settings screen. See [PLAN.md](PLAN.md) for the roadmap (next — M3: Obsidian import, M4: PWA + barcode scan).
 
 ## Quick start
 
@@ -30,7 +30,15 @@ docker compose up -d --build  # data persists in ./data
 
 On first launch you'll set a passcode, then add your libraries (the key is the slug in your Libby URL: `libbyapp.com/library/`**`key`**) and start adding books.
 
-For development: `npm run dev:server` + `npm run dev:client` (Vite on :5173, proxying `/api`). To develop without hitting the real API: `npm run mock:thunder`, then start the server with `THUNDER_API_BASE=http://localhost:9876/v2`.
+### Notifications
+
+- **Email:** set `RESEND_API_KEY` (free [resend.com](https://resend.com) account) in the container's environment, then enter your address under Settings. Optional: `EMAIL_FROM` to send from your own verified domain.
+- **Push:** open Settings → "Enable on this device" (needs HTTPS — e.g. Tailscale on your NAS). VAPID keys are generated automatically on first run.
+- Check frequency is set in Settings (default every 6 hours); "Send test notification" verifies both channels.
+
+### Development
+
+`npm run dev:server` + `npm run dev:client` (Vite on :5173, proxying `/api`). To develop without hitting the real API: `npm run mock:thunder`, then start the server with `THUNDER_API_BASE=http://localhost:9876/v2`. `npm run e2e:m2` runs the self-contained notification/scheduler test against the mock.
 
 ## Planned stack
 

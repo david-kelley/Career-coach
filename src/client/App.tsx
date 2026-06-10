@@ -5,8 +5,9 @@ import { AuthGate } from './pages/Auth';
 import { BooksPage } from './pages/Books';
 import { AddBookPage } from './pages/AddBook';
 import { LibrariesPage } from './pages/Libraries';
+import { SettingsPage } from './pages/Settings';
 
-type Tab = 'books' | 'add' | 'libraries';
+type Tab = 'books' | 'add' | 'libraries' | 'settings';
 
 export function App() {
   const queryClient = useQueryClient();
@@ -38,6 +39,7 @@ export function App() {
         {tab === 'books' && <BooksPage />}
         {tab === 'add' && <AddBookPage onAdded={() => setTab('books')} />}
         {tab === 'libraries' && <LibrariesPage />}
+        {tab === 'settings' && <SettingsPage />}
       </main>
       <nav className="tabbar">
         <button className={tab === 'books' ? 'active' : ''} onClick={() => setTab('books')}>
@@ -48,6 +50,9 @@ export function App() {
         </button>
         <button className={tab === 'libraries' ? 'active' : ''} onClick={() => setTab('libraries')}>
           Libraries
+        </button>
+        <button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>
+          Settings
         </button>
       </nav>
     </div>

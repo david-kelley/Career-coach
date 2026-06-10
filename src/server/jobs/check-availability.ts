@@ -2,6 +2,7 @@ import { eq, inArray, and } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { books, bookLibraryState, libraries, settings } from '../db/schema.js';
 import { getAvailability } from '../lib/thunder.js';
+import { notifyAvailability, type AvailabilityTransition } from '../lib/notify.js';
 
 // Statuses we keep checking availability for. (Scheduled checks in M2 will
 // reuse this; `borrowed`/`finished`/`archived` books are not checked.)
@@ -20,8 +21,10 @@ export interface CheckSummary {
 /**
  * Check availability of tracked books across all active libraries — one
  * batched request per library per 50 books. Upserts the current snapshot in
- * book_library_state and records unavailable→available transitions
- * (became_available_at), which M2's notifier will consume.
+ * book_library_state, and notifies (email + push) on unavailable→available
+ * transitions. A book's first-ever observation does not notify — only a
+ * watched flip from unavailable to available does, so notifications can't
+ * refire until availability drops and comes back.
  */
 export async function runAvailabilityCheck(db: Db, onlyBookIds?: number[]): Promise<CheckSummary> {
   const activeLibraries = db.select().from(libraries).where(eq(libraries.isActive, true)).all();
@@ -46,6 +49,7 @@ export async function runAvailabilityCheck(db: Db, onlyBookIds?: number[]): Prom
   const byTitleId = new Map(candidates.map((b) => [b.overdriveTitleId!, b]));
   const titleIds = [...byTitleId.keys()];
   const now = Date.now();
+  const transitions: AvailabilityTransition[] = [];
 
   for (const lib of activeLibraries) {
     for (let i = 0; i < titleIds.length; i += BATCH_SIZE) {
@@ -64,8 +68,20 @@ export async function runAvailabilityCheck(db: Db, onlyBookIds?: number[]): Prom
 
           const becameAvailableAt =
             avail.isAvailable && !prev?.isAvailable ? now : avail.isAvailable ? prev?.becameAvailableAt : null;
-          if (avail.isAvailable && !prev?.isAvailable) summary.newlyAvailable++;
           if (avail.isAvailable) summary.availableNow++;
+          // Notify only on an observed flip — a previous snapshot must exist
+          // and have been unavailable. First observations stay silent.
+          if (avail.isAvailable && prev && !prev.isAvailable) {
+            summary.newlyAvailable++;
+            transitions.push({
+              bookId: book.id,
+              bookTitle: book.title,
+              titleId: avail.titleId,
+              libraryId: lib.id,
+              libraryName: lib.name,
+              libbyKey: lib.libbyKey,
+            });
+          }
 
           const values = {
             inCatalog: avail.inCatalog,
@@ -91,5 +107,12 @@ export async function runAvailabilityCheck(db: Db, onlyBookIds?: number[]): Prom
   }
 
   db.update(settings).set({ lastCheckAt: now }).where(eq(settings.id, 1)).run();
+
+  try {
+    await notifyAvailability(db, transitions);
+  } catch (err) {
+    summary.errors.push({ libbyKey: '(notifications)', message: String((err as Error).message ?? err) });
+  }
+
   return summary;
 }

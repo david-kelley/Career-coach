@@ -93,6 +93,12 @@ input, select {
 .library-row { align-items: center; }
 
 .check-row { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.filter-row { display: flex; gap: 6px; margin-top: 12px; overflow-x: auto; padding-bottom: 4px; }
+.filter-chip {
+  background: var(--gray-bg); color: var(--gray-fg);
+  border-radius: 999px; padding: 6px 12px; font-size: 0.82rem; white-space: nowrap;
+}
+.filter-chip.active { background: var(--accent); color: white; }
 .muted { color: var(--muted); font-size: 0.85rem; }
 .error { color: var(--danger); font-size: 0.9rem; }
 .empty { text-align: center; color: var(--muted); }

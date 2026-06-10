@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type BooksResponse, type CheckSummary } from '../api';
 import { AvailabilityChip } from '../components/AvailabilityChip';
@@ -14,6 +15,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function BooksPage() {
   const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<string>('all');
   const booksQuery = useQuery({
     queryKey: ['books'],
     queryFn: () => api<BooksResponse>('/api/books'),
@@ -40,9 +42,22 @@ export function BooksPage() {
 
   const { books, libraries, lastCheckAt } = booksQuery.data!;
   const activeLibraries = libraries.filter((l) => l.isActive);
+  const visibleBooks = filter === 'all' ? books.filter((b) => b.status !== 'archived') : books.filter((b) => b.status === filter);
 
   return (
     <div>
+      <div className="filter-row">
+        {['all', ...STATUSES].map((s) => (
+          <button
+            key={s}
+            className={`filter-chip ${filter === s ? 'active' : ''}`}
+            onClick={() => setFilter(s)}
+          >
+            {s === 'all' ? 'All' : STATUS_LABELS[s]}
+            {s !== 'all' && books.some((b) => b.status === s) && ` (${books.filter((b) => b.status === s).length})`}
+          </button>
+        ))}
+      </div>
       <div className="check-row">
         <button onClick={() => check.mutate()} disabled={check.isPending}>
           {check.isPending ? 'Checking…' : '🔄 Check availability now'}
@@ -61,13 +76,13 @@ export function BooksPage() {
         </p>
       )}
 
-      {books.length === 0 && (
+      {visibleBooks.length === 0 && (
         <div className="card empty">
-          <p>No books yet. Add your first one from the ＋ Add tab.</p>
+          <p>{books.length === 0 ? 'No books yet. Add your first one from the ＋ Add tab.' : 'No books with this status.'}</p>
         </div>
       )}
 
-      {books.map((book) => (
+      {visibleBooks.map((book) => (
         <div className="card book-card" key={book.id}>
           {book.coverUrl ? <img className="cover" src={book.coverUrl} alt="" /> : <div className="cover cover-blank" />}
           <div className="book-main">

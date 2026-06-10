@@ -2,7 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { eq, asc, desc } from 'drizzle-orm';
 import type { Db } from './db/index.js';
-import { books, bookLibraryState, libraries, settings as settingsTable } from './db/schema.js';
+import {
+  books,
+  bookLibraryState,
+  libraries,
+  settings as settingsTable,
+  pushSubscriptions,
+  notifications,
+} from './db/schema.js';
 import {
   SESSION_COOKIE,
   createSession,
@@ -14,6 +21,7 @@ import {
 import { getLibrary, ThunderError, libbyTitleUrl, libbyShareUrl, libbySearchUrl } from './lib/thunder.js';
 import { searchAllLibraries } from './lib/search.js';
 import { runAvailabilityCheck } from './jobs/check-availability.js';
+import { emailConfigured, ensureVapidKeys, sendTestNotification } from './lib/notify.js';
 
 const BOOK_STATUSES = ['to_read', 'watching', 'on_hold', 'borrowed', 'finished', 'archived'] as const;
 
@@ -26,7 +34,7 @@ function setSessionCookie(reply: any, token: string, expiresAt: number) {
   });
 }
 
-export function registerRoutes(app: FastifyInstance, db: Db) {
+export function registerRoutes(app: FastifyInstance, db: Db, onSettingsChanged?: () => void) {
   // ---- auth ----
   app.get('/api/auth/status', async (req) => {
     const s = getSettings(db);
@@ -194,6 +202,80 @@ export function registerRoutes(app: FastifyInstance, db: Db) {
   // ---- availability check (job 3a) ----
   app.post('/api/check', async () => {
     return runAvailabilityCheck(db);
+  });
+
+  // ---- settings (job 3b: check frequency; job 4: notification email) ----
+  app.get('/api/settings', async () => {
+    const s = getSettings(db);
+    const pushDevices = db.select().from(pushSubscriptions).all().length;
+    return {
+      checkIntervalHours: s.checkIntervalHours,
+      notifyEmail: s.notifyEmail,
+      lastCheckAt: s.lastCheckAt,
+      emailConfigured: emailConfigured(),
+      pushDevices,
+    };
+  });
+
+  app.patch('/api/settings', async (req) => {
+    const body = z
+      .object({
+        checkIntervalHours: z.number().int().min(1).max(24).optional(),
+        notifyEmail: z.union([z.string().email(), z.literal('')]).optional(),
+      })
+      .parse(req.body);
+    db.update(settingsTable)
+      .set({
+        ...(body.checkIntervalHours !== undefined ? { checkIntervalHours: body.checkIntervalHours } : {}),
+        ...(body.notifyEmail !== undefined ? { notifyEmail: body.notifyEmail || null } : {}),
+      })
+      .where(eq(settingsTable.id, 1))
+      .run();
+    onSettingsChanged?.();
+    return { ok: true };
+  });
+
+  // ---- web push (job 4) ----
+  app.get('/api/push/vapid-public-key', async () => {
+    return { publicKey: ensureVapidKeys(db).publicKey };
+  });
+
+  app.post('/api/push/subscribe', async (req) => {
+    const body = z
+      .object({
+        endpoint: z.string().url(),
+        keys: z.object({ p256dh: z.string(), auth: z.string() }),
+      })
+      .parse(req.body);
+    const existing = db.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpoint, body.endpoint)).get();
+    if (!existing) {
+      db.insert(pushSubscriptions)
+        .values({ endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, createdAt: Date.now() })
+        .run();
+    }
+    return { ok: true };
+  });
+
+  app.post('/api/push/unsubscribe', async (req) => {
+    const body = z.object({ endpoint: z.string() }).parse(req.body);
+    db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, body.endpoint)).run();
+    return { ok: true };
+  });
+
+  // ---- notification log ----
+  app.get('/api/notifications', async () => {
+    const rows = db.select().from(notifications).orderBy(desc(notifications.sentAt)).limit(50).all();
+    const allBooks = db.select().from(books).all();
+    const libs = db.select().from(libraries).all();
+    return rows.map((n) => ({
+      ...n,
+      bookTitle: allBooks.find((b) => b.id === n.bookId)?.title ?? null,
+      libraryName: libs.find((l) => l.id === n.libraryId)?.name ?? null,
+    }));
+  });
+
+  app.post('/api/notifications/test', async () => {
+    return sendTestNotification(db);
   });
 }
 

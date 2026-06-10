@@ -9,6 +9,7 @@
  * unavailable→available transitions (M2 notifications).
  */
 import Fastify from 'fastify';
+import { readFileSync } from 'node:fs';
 
 const CATALOG = [
   { id: '9577258', title: 'Project Hail Mary', firstCreatorName: 'Andy Weir', available: true },
@@ -23,6 +24,11 @@ const LIBRARIES: Record<string, { name: string; websiteId: number }> = {
 let flip = false;
 
 const app = Fastify();
+
+// web-push delivers an encrypted binary body; accept any content type.
+app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) =>
+  done(null, body),
+);
 
 app.get('/v2/libraries/:key', async (req, reply) => {
   const lib = LIBRARIES[(req.params as any).key];
@@ -55,6 +61,23 @@ app.post('/v2/libraries/:key/media/availability', async (req, reply) => {
   return { items };
 });
 
+// ---- notification sinks (for M2 e2e): fake Resend + fake push service ----
+
+const emailSink: unknown[] = [];
+let pushCount = 0;
+
+app.post('/emails', async (req) => {
+  emailSink.push(req.body);
+  return { id: `mock-email-${emailSink.length}` };
+});
+
+app.post('/push-sink', async (req, reply) => {
+  pushCount++;
+  return reply.code(201).send();
+});
+
+app.get('/_sink', async () => ({ emails: emailSink, pushCount }));
+
 function toMediaItem(b: (typeof CATALOG)[number]) {
   return {
     id: b.id,
@@ -73,3 +96,23 @@ function toMediaItem(b: (typeof CATALOG)[number]) {
 
 await app.listen({ port: 9876, host: '127.0.0.1' });
 console.log('Mock Thunder API on http://localhost:9876/v2 (libraries: ebccls, testlib)');
+
+// web-push only delivers over TLS, so the push sink needs an HTTPS listener.
+// Enabled when the e2e runner provides a self-signed cert.
+if (process.env.MOCK_TLS_KEY_FILE && process.env.MOCK_TLS_CERT_FILE) {
+  const tlsApp = Fastify({
+    https: {
+      key: readFileSync(process.env.MOCK_TLS_KEY_FILE),
+      cert: readFileSync(process.env.MOCK_TLS_CERT_FILE),
+    },
+  });
+  tlsApp.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) =>
+    done(null, body),
+  );
+  tlsApp.post('/push-sink', async (_req, reply) => {
+    pushCount++;
+    return reply.code(201).send();
+  });
+  await tlsApp.listen({ port: 9877, host: '127.0.0.1' });
+  console.log('Mock push service on https://localhost:9877/push-sink');
+}
