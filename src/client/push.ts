@@ -12,9 +12,10 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Register the service worker and subscribe this device to push. */
+/** Subscribe this device to push (the PWA service worker is registered at
+ * app startup by vite-plugin-pwa). */
 export async function enablePush(): Promise<void> {
-  const registration = await navigator.serviceWorker.register('/sw.js');
+  const registration = await navigator.serviceWorker.ready;
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('Notification permission was denied');
   const { publicKey } = await api<{ publicKey: string }>('/api/push/vapid-public-key');
@@ -26,7 +27,7 @@ export async function enablePush(): Promise<void> {
 }
 
 export async function disablePush(): Promise<void> {
-  const registration = await navigator.serviceWorker.getRegistration('/sw.js');
+  const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (subscription) {
     await api('/api/push/unsubscribe', { method: 'POST', json: { endpoint: subscription.endpoint } });

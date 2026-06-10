@@ -12,9 +12,9 @@ import Fastify from 'fastify';
 import { readFileSync } from 'node:fs';
 
 const CATALOG = [
-  { id: '9577258', title: 'Project Hail Mary', firstCreatorName: 'Andy Weir', available: true },
-  { id: '4980525', title: 'The Martian', firstCreatorName: 'Andy Weir', available: false },
-  { id: '5631056', title: 'Artemis', firstCreatorName: 'Andy Weir', available: false },
+  { id: '9577258', title: 'Project Hail Mary', firstCreatorName: 'Andy Weir', available: true, isbn: '9780593135204' },
+  { id: '4980525', title: 'The Martian', firstCreatorName: 'Andy Weir', available: false, isbn: '9780553418026' },
+  { id: '5631056', title: 'Artemis', firstCreatorName: 'Andy Weir', available: false, isbn: '9780553448122' },
 ];
 const LIBRARIES: Record<string, { name: string; websiteId: number }> = {
   ebccls: { name: 'East Brunswick Public Library (mock)', websiteId: 1234 },
@@ -40,7 +40,7 @@ app.get('/v2/libraries/:key/media', async (req, reply) => {
   if (!LIBRARIES[(req.params as any).key]) return reply.code(404).send({ error: 'not found' });
   const q = String((req.query as any).query ?? '').toLowerCase();
   const items = CATALOG.filter(
-    (b) => b.title.toLowerCase().includes(q) || b.firstCreatorName.toLowerCase().includes(q),
+    (b) => b.title.toLowerCase().includes(q) || b.firstCreatorName.toLowerCase().includes(q) || b.isbn === q,
   ).map(toMediaItem);
   return { items };
 });
@@ -65,7 +65,7 @@ app.post('/v2/libraries/:key/media/availability', async (req, reply) => {
 
 app.get('/books/v1/volumes', async (req) => {
   const q = String((req.query as any).q ?? '').toLowerCase();
-  if (!q.includes('unknown')) return { items: [] };
+  if (!q.includes('unknown') && q !== 'isbn:9780000000000') return { items: [] };
   return {
     items: [
       {
@@ -79,6 +79,15 @@ app.get('/books/v1/volumes', async (req) => {
     ],
   };
 });
+
+// ---- fake Open Library (second ISBN metadata fallback) ----
+
+app.get('/isbn/:isbn.json', async (req, reply) => {
+  if ((req.params as any).isbn !== '9781111111111') return reply.code(404).send({ error: 'not found' });
+  return { title: 'Artemis', authors: [{ key: '/authors/OL1A' }] };
+});
+
+app.get('/authors/OL1A.json', async () => ({ name: 'Andy Weir' }));
 
 // ---- notification sinks (for M2 e2e): fake Resend + fake push service ----
 
@@ -109,7 +118,7 @@ function toMediaItem(b: (typeof CATALOG)[number]) {
     holdsCount: 12,
     estimatedWaitDays: b.available ? 0 : 35,
     covers: { cover150Wide: { href: 'https://example.com/cover.jpg' } },
-    formats: [{ identifiers: [{ type: 'ISBN', value: '9780593135204' }] }],
+    formats: [{ identifiers: [{ type: 'ISBN', value: b.isbn }] }],
   };
 }
 

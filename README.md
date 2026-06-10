@@ -12,7 +12,13 @@ A personal to-read tracker that watches Libby/OverDrive e-book availability acro
 
 ## Status
 
-**Milestones 1–3 complete** — core tracker (passcode auth, library management, search-as-you-type, per-library availability, Libby deep links), scheduled checks + notifications (email/web push, exactly-once on availability flips), and the Obsidian import: paste or upload your to-read list, confirm each fuzzy match (nothing auto-adds), track unmatched books as-is and let scheduled checks attach them to the catalog when they appear. See [PLAN.md](PLAN.md) for the roadmap (next — M4: PWA install + barcode scan).
+**All four planned milestones are implemented** ([PLAN.md](PLAN.md)):
+1. Core tracker — passcode auth, library management, search-as-you-type, per-library availability, Libby deep links
+2. Scheduled checks + notifications — configurable in-process cron, email (Resend) + web push, exactly-once on unavailable→available flips, notification log
+3. Obsidian import — paste/upload your to-read list, confirm each fuzzy match (nothing auto-adds), unmatched books re-resolved on schedule
+4. PWA + barcode scan — installable (offline app shell and cached list view), camera ISBN scanning (native BarcodeDetector or bundled zxing-wasm) resolving through your catalogs → Google Books → Open Library
+
+Remaining: live verification against the real OverDrive API (`npm run smoke`) and on-device checks (PWA install, push, camera) — these need a real machine/phone.
 
 ## Quick start
 
@@ -28,7 +34,9 @@ npm run build && npm start    # serves on http://localhost:3000
 docker compose up -d --build  # data persists in ./data
 ```
 
-On first launch you'll set a passcode, then add your libraries (the key is the slug in your Libby URL: `libbyapp.com/library/`**`key`**) and start adding books.
+On first launch you'll set a passcode, then add your libraries (the key is the slug in your Libby URL: `libbyapp.com/library/`**`key`**) and start adding books — by search, camera scan (📷 in the Add tab), or importing your to-read list.
+
+**Install as an app:** open the site in your phone browser → Share → "Add to Home Screen". On iOS this is also what enables push notifications (iOS 16.4+). Camera scanning and push both require HTTPS — Tailscale (`tailscale serve`) on the NAS is the easiest free way to get it.
 
 ### Notifications
 
@@ -38,7 +46,7 @@ On first launch you'll set a passcode, then add your libraries (the key is the s
 
 ### Development
 
-`npm run dev:server` + `npm run dev:client` (Vite on :5173, proxying `/api`). To develop without hitting the real API: `npm run mock:thunder`, then start the server with `THUNDER_API_BASE=http://localhost:9876/v2`. Self-contained tests against the mock: `npm run e2e:m2` (scheduler/notifications) and `npm run e2e:m3` (Obsidian import).
+`npm run dev:server` + `npm run dev:client` (Vite on :5173, proxying `/api`). To develop without hitting the real API: `npm run mock:thunder`, then start the server with `THUNDER_API_BASE=http://localhost:9876/v2`. Self-contained tests against the mock: `npm run e2e:m2` (scheduler/notifications), `npm run e2e:m3` (Obsidian import), and `npm run e2e:m4` (PWA artifacts + ISBN resolution).
 
 ## Planned stack
 

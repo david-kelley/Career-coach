@@ -2,20 +2,26 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type SearchResponse, type SearchResult } from '../api';
 import { ImportPage } from './Import';
+import { ScanPage } from './Scan';
 
 export function AddBookPage({ onAdded }: { onAdded: () => void }) {
-  const [mode, setMode] = useState<'search' | 'import'>('search');
+  const [mode, setMode] = useState<'search' | 'import' | 'scan'>('search');
   return (
     <div>
       <div className="filter-row" style={{ marginTop: 12 }}>
         <button className={`filter-chip ${mode === 'search' ? 'active' : ''}`} onClick={() => setMode('search')}>
           🔍 Search
         </button>
+        <button className={`filter-chip ${mode === 'scan' ? 'active' : ''}`} onClick={() => setMode('scan')}>
+          📷 Scan
+        </button>
         <button className={`filter-chip ${mode === 'import' ? 'active' : ''}`} onClick={() => setMode('import')}>
           📄 Import list
         </button>
       </div>
-      {mode === 'search' ? <SearchAdd onAdded={onAdded} /> : <ImportPage />}
+      {mode === 'search' && <SearchAdd onAdded={onAdded} />}
+      {mode === 'scan' && <ScanPage onAdded={onAdded} />}
+      {mode === 'import' && <ImportPage />}
     </div>
   );
 }

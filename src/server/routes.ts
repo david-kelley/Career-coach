@@ -26,6 +26,7 @@ import { runAvailabilityCheck } from './jobs/check-availability.js';
 import { emailConfigured, ensureVapidKeys, sendTestNotification } from './lib/notify.js';
 import { parseObsidianList } from './lib/obsidian-parser.js';
 import { matchBook, type MatchCandidate } from './lib/book-match.js';
+import { lookupIsbn } from './lib/isbn.js';
 
 const BOOK_STATUSES = ['to_read', 'watching', 'on_hold', 'borrowed', 'finished', 'archived'] as const;
 
@@ -280,6 +281,15 @@ export function registerRoutes(app: FastifyInstance, db: Db, onSettingsChanged?:
 
   app.post('/api/notifications/test', async () => {
     return sendTestNotification(db);
+  });
+
+  // ---- barcode scan resolution (job 1c) ----
+  app.get('/api/isbn/:isbn', async (req, reply) => {
+    const isbn = String((req.params as any).isbn).replace(/[^0-9Xx]/g, '');
+    if (!/^97[89]\d{10}$/.test(isbn)) {
+      return reply.code(400).send({ error: 'Not a book ISBN-13 barcode' });
+    }
+    return lookupIsbn(db, isbn);
   });
 
   // ---- Obsidian import (job 1b) ----
