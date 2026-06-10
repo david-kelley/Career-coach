@@ -12,7 +12,25 @@ A personal to-read tracker that watches Libby/OverDrive e-book availability acro
 
 ## Status
 
-Planning complete; implementation not yet started. See [PLAN.md](PLAN.md) for the full architecture, data model, milestones, and technical research.
+**Milestone 1 complete** — core tracker: passcode auth, library management, search-as-you-type across your libraries, book list with per-library availability, "check now", and Libby deep links. See [PLAN.md](PLAN.md) for the full roadmap (M2: scheduler + notifications, M3: Obsidian import, M4: PWA + barcode scan).
+
+## Quick start
+
+```bash
+# 1. Verify the (unofficial) OverDrive API works with your library:
+npm install
+npm run smoke                 # defaults to library key "ebccls"
+
+# 2. Run locally:
+npm run build && npm start    # serves on http://localhost:3000
+
+# — or on your NAS/home server —
+docker compose up -d --build  # data persists in ./data
+```
+
+On first launch you'll set a passcode, then add your libraries (the key is the slug in your Libby URL: `libbyapp.com/library/`**`key`**) and start adding books.
+
+For development: `npm run dev:server` + `npm run dev:client` (Vite on :5173, proxying `/api`). To develop without hitting the real API: `npm run mock:thunder`, then start the server with `THUNDER_API_BASE=http://localhost:9876/v2`.
 
 ## Planned stack
 
