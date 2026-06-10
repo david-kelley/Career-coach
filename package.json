@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "smoke": "tsx scripts/thunder-smoke.ts",
     "mock:thunder": "tsx scripts/mock-thunder.ts",
-    "e2e:m2": "npm run build && tsx scripts/e2e-m2.ts"
+    "e2e:m2": "npm run build && tsx scripts/e2e-m2.ts",
+    "e2e:m3": "npm run build && tsx scripts/e2e-m3.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

@@ -12,7 +12,7 @@ A personal to-read tracker that watches Libby/OverDrive e-book availability acro
 
 ## Status
 
-**Milestones 1–2 complete** — core tracker (passcode auth, library management, search-as-you-type, per-library availability, Libby deep links) plus scheduled checks and notifications: an in-process scheduler with configurable frequency, unavailable→available detection, email (Resend) + web push, a notification log, status filters, and a settings screen. See [PLAN.md](PLAN.md) for the roadmap (next — M3: Obsidian import, M4: PWA + barcode scan).
+**Milestones 1–3 complete** — core tracker (passcode auth, library management, search-as-you-type, per-library availability, Libby deep links), scheduled checks + notifications (email/web push, exactly-once on availability flips), and the Obsidian import: paste or upload your to-read list, confirm each fuzzy match (nothing auto-adds), track unmatched books as-is and let scheduled checks attach them to the catalog when they appear. See [PLAN.md](PLAN.md) for the roadmap (next — M4: PWA install + barcode scan).
 
 ## Quick start
 
@@ -38,7 +38,7 @@ On first launch you'll set a passcode, then add your libraries (the key is the s
 
 ### Development
 
-`npm run dev:server` + `npm run dev:client` (Vite on :5173, proxying `/api`). To develop without hitting the real API: `npm run mock:thunder`, then start the server with `THUNDER_API_BASE=http://localhost:9876/v2`. `npm run e2e:m2` runs the self-contained notification/scheduler test against the mock.
+`npm run dev:server` + `npm run dev:client` (Vite on :5173, proxying `/api`). To develop without hitting the real API: `npm run mock:thunder`, then start the server with `THUNDER_API_BASE=http://localhost:9876/v2`. Self-contained tests against the mock: `npm run e2e:m2` (scheduler/notifications) and `npm run e2e:m3` (Obsidian import).
 
 ## Planned stack
 

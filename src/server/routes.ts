@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { eq, asc, desc } from 'drizzle-orm';
 import type { Db } from './db/index.js';
+import { randomBytes } from 'node:crypto';
 import {
   books,
   bookLibraryState,
@@ -9,6 +10,7 @@ import {
   settings as settingsTable,
   pushSubscriptions,
   notifications,
+  importItems,
 } from './db/schema.js';
 import {
   SESSION_COOKIE,
@@ -22,6 +24,8 @@ import { getLibrary, ThunderError, libbyTitleUrl, libbyShareUrl, libbySearchUrl 
 import { searchAllLibraries } from './lib/search.js';
 import { runAvailabilityCheck } from './jobs/check-availability.js';
 import { emailConfigured, ensureVapidKeys, sendTestNotification } from './lib/notify.js';
+import { parseObsidianList } from './lib/obsidian-parser.js';
+import { matchBook, type MatchCandidate } from './lib/book-match.js';
 
 const BOOK_STATUSES = ['to_read', 'watching', 'on_hold', 'borrowed', 'finished', 'archived'] as const;
 
@@ -276,6 +280,123 @@ export function registerRoutes(app: FastifyInstance, db: Db, onSettingsChanged?:
 
   app.post('/api/notifications/test', async () => {
     return sendTestNotification(db);
+  });
+
+  // ---- Obsidian import (job 1b) ----
+  // Flow: POST /api/import parses the markdown into pending import_items;
+  // the review UI fetches candidates per item and the user confirms, tracks
+  // as-is, or skips each one. Nothing is ever added without confirmation.
+
+  app.post('/api/import', async (req, reply) => {
+    const body = z.object({ markdown: z.string().min(1) }).parse(req.body);
+    const parsed = parseObsidianList(body.markdown);
+    if (parsed.length === 0) return reply.code(400).send({ error: 'No book lines found in that text' });
+    const batchId = randomBytes(8).toString('base64url');
+    const now = Date.now();
+    for (const line of parsed) {
+      db.insert(importItems)
+        .values({ batchId, rawLine: line.rawLine, parsedTitle: line.title, parsedAuthor: line.author, createdAt: now })
+        .run();
+    }
+    return { batchId, count: parsed.length };
+  });
+
+  app.get('/api/import/batches', async () => {
+    const items = db.select().from(importItems).orderBy(desc(importItems.createdAt)).all();
+    const byBatch = new Map<string, { batchId: string; createdAt: number; total: number; pending: number; confirmed: number; skipped: number }>();
+    for (const item of items) {
+      const b = byBatch.get(item.batchId) ?? {
+        batchId: item.batchId,
+        createdAt: item.createdAt,
+        total: 0,
+        pending: 0,
+        confirmed: 0,
+        skipped: 0,
+      };
+      b.total++;
+      if (item.status === 'pending') b.pending++;
+      else if (item.status === 'confirmed') b.confirmed++;
+      else if (item.status === 'skipped') b.skipped++;
+      byBatch.set(item.batchId, b);
+    }
+    return [...byBatch.values()];
+  });
+
+  app.get('/api/import/items', async (req) => {
+    const batchId = String((req.query as any).batchId ?? '');
+    return db.select().from(importItems).where(eq(importItems.batchId, batchId)).orderBy(asc(importItems.id)).all();
+  });
+
+  // Compute (and cache) match candidates for one item.
+  app.post('/api/import/items/:id/match', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const item = db.select().from(importItems).where(eq(importItems.id, id)).get();
+    if (!item) return reply.code(404).send({ error: 'Not found' });
+    if (item.candidatesJson) return { candidates: JSON.parse(item.candidatesJson) as MatchCandidate[] };
+    const candidates = await matchBook(db, item.parsedTitle ?? item.rawLine, item.parsedAuthor ?? undefined);
+    db.update(importItems).set({ candidatesJson: JSON.stringify(candidates) }).where(eq(importItems.id, id)).run();
+    return { candidates };
+  });
+
+  // Confirm: either pick a cached candidate by index, or track the parsed
+  // title/author as-is (no catalog match; re-resolved on schedule).
+  app.post('/api/import/items/:id/confirm', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const body = z
+      .object({ candidateIndex: z.number().int().min(0).optional(), trackUnmatched: z.boolean().optional() })
+      .refine((b) => (b.candidateIndex !== undefined) !== (b.trackUnmatched === true), {
+        message: 'Provide candidateIndex or trackUnmatched, not both',
+      })
+      .parse(req.body);
+    const item = db.select().from(importItems).where(eq(importItems.id, id)).get();
+    if (!item) return reply.code(404).send({ error: 'Not found' });
+    if (item.status !== 'pending') return reply.code(409).send({ error: 'Item already reviewed' });
+
+    let values: { title: string; author?: string; isbn13?: string; overdriveTitleId?: string; coverUrl?: string };
+    if (body.trackUnmatched) {
+      values = { title: item.parsedTitle ?? item.rawLine, author: item.parsedAuthor ?? undefined };
+    } else {
+      const candidates = (item.candidatesJson ? JSON.parse(item.candidatesJson) : []) as MatchCandidate[];
+      const chosen = candidates[body.candidateIndex!];
+      if (!chosen) return reply.code(400).send({ error: 'No such candidate — run match first' });
+      values = {
+        title: chosen.title,
+        author: chosen.author,
+        isbn13: chosen.isbn13,
+        overdriveTitleId: chosen.overdriveTitleId,
+        coverUrl: chosen.coverUrl,
+      };
+    }
+
+    // Already tracking this exact title? Link the item to the existing book.
+    let book = values.overdriveTitleId
+      ? db.select().from(books).where(eq(books.overdriveTitleId, values.overdriveTitleId)).get()
+      : undefined;
+    if (!book) {
+      const now = Date.now();
+      book = db
+        .insert(books)
+        .values({ ...values, status: 'watching', source: 'obsidian', createdAt: now, updatedAt: now })
+        .returning()
+        .get();
+      if (book.overdriveTitleId) {
+        try {
+          await runAvailabilityCheck(db, [book.id]);
+        } catch (err) {
+          app.log.warn({ err }, 'initial availability check failed');
+        }
+      }
+    }
+    db.update(importItems).set({ status: 'confirmed', bookId: book.id }).where(eq(importItems.id, id)).run();
+    return { ok: true, bookId: book.id };
+  });
+
+  app.post('/api/import/items/:id/skip', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const item = db.select().from(importItems).where(eq(importItems.id, id)).get();
+    if (!item) return reply.code(404).send({ error: 'Not found' });
+    db.update(importItems).set({ status: 'skipped' }).where(eq(importItems.id, id)).run();
+    return { ok: true };
   });
 }
 

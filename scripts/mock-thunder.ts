@@ -61,6 +61,25 @@ app.post('/v2/libraries/:key/media/availability', async (req, reply) => {
   return { items };
 });
 
+// ---- fake Google Books (metadata fallback for the importer) ----
+
+app.get('/books/v1/volumes', async (req) => {
+  const q = String((req.query as any).q ?? '').toLowerCase();
+  if (!q.includes('unknown')) return { items: [] };
+  return {
+    items: [
+      {
+        volumeInfo: {
+          title: 'Some Unknown Book',
+          authors: ['Nobody Real'],
+          industryIdentifiers: [{ type: 'ISBN_13', identifier: '9780000000000' }],
+          imageLinks: { thumbnail: 'http://example.com/unknown.jpg' },
+        },
+      },
+    ],
+  };
+});
+
 // ---- notification sinks (for M2 e2e): fake Resend + fake push service ----
 
 const emailSink: unknown[] = [];

@@ -83,10 +83,11 @@ button:disabled { opacity: 0.5; }
 button.ghost { background: none; color: var(--accent); padding: 6px 8px; }
 button.danger { color: var(--danger); }
 
-input, select {
+input, select, textarea {
   font-size: 1rem; padding: 10px 12px; border-radius: 8px;
   border: 1px solid var(--gray-bg); background: var(--card); color: var(--text);
 }
+textarea { width: 100%; font-family: inherit; resize: vertical; }
 .search-input { width: 100%; margin: 12px 0; }
 .row { display: flex; gap: 8px; align-items: center; }
 .row input { flex: 1; min-width: 0; }

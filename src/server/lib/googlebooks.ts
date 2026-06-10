@@ -23,13 +23,15 @@ export interface BookMetadata {
   coverUrl?: string;
 }
 
+const GOOGLE_BOOKS_BASE = process.env.GOOGLE_BOOKS_API_BASE ?? 'https://www.googleapis.com/books/v1';
+
 export async function searchGoogleBooks(query: string, maxResults = 8): Promise<BookMetadata[]> {
   const params = new URLSearchParams({
     q: query,
     maxResults: String(maxResults),
     printType: 'books',
   });
-  const res = await fetch(`https://www.googleapis.com/books/v1/volumes?${params}`, {
+  const res = await fetch(`${GOOGLE_BOOKS_BASE}/volumes?${params}`, {
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) return [];

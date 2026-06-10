@@ -3,6 +3,7 @@ import type { Db } from '../db/index.js';
 import { books, bookLibraryState, libraries, settings } from '../db/schema.js';
 import { getAvailability } from '../lib/thunder.js';
 import { notifyAvailability, type AvailabilityTransition } from '../lib/notify.js';
+import { resolveUnmatchedBooks } from '../lib/book-match.js';
 
 // Statuses we keep checking availability for. (Scheduled checks in M2 will
 // reuse this; `borrowed`/`finished`/`archived` books are not checked.)
@@ -27,6 +28,16 @@ export interface CheckSummary {
  * refire until availability drops and comes back.
  */
 export async function runAvailabilityCheck(db: Db, onlyBookIds?: number[]): Promise<CheckSummary> {
+  // Books imported without a catalog match get another resolution attempt
+  // each run; once an id attaches they join this very check.
+  if (!onlyBookIds) {
+    try {
+      await resolveUnmatchedBooks(db);
+    } catch {
+      // resolution is best-effort
+    }
+  }
+
   const activeLibraries = db.select().from(libraries).where(eq(libraries.isActive, true)).all();
 
   let candidates = db
