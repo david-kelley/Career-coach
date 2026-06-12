@@ -1,8 +1,11 @@
-node_modules/
-dist/
-data/
-*.db
-*.db-journal
-*.db-wal
-*.db-shm
+# Local, machine-specific configuration (created by scripts/setup.sh)
+coach.config.json
+.claude/settings.local.json
 .env
+
+# Runtime logs from scheduled digests
+logs/
+
+# Output written into the fixture vault during tests
+test/fixture-vault/Coach/*
+!test/fixture-vault/Coach/.gitkeep
