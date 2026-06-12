@@ -362,7 +362,17 @@ export function registerRoutes(app: FastifyInstance, db: Db, onSettingsChanged?:
     if (!item) return reply.code(404).send({ error: 'Not found' });
     if (item.status !== 'pending') return reply.code(409).send({ error: 'Item already reviewed' });
 
-    let values: { title: string; author?: string; isbn13?: string; overdriveTitleId?: string; coverUrl?: string };
+    let values: {
+      title: string;
+      author?: string;
+      isbn13?: string;
+      overdriveTitleId?: string;
+      coverUrl?: string;
+      rating?: number;
+      ratingCount?: number;
+      description?: string;
+      publishedYear?: number;
+    };
     if (body.trackUnmatched) {
       values = { title: item.parsedTitle ?? item.rawLine, author: item.parsedAuthor ?? undefined };
     } else {
@@ -375,6 +385,10 @@ export function registerRoutes(app: FastifyInstance, db: Db, onSettingsChanged?:
         isbn13: chosen.isbn13,
         overdriveTitleId: chosen.overdriveTitleId,
         coverUrl: chosen.coverUrl,
+        rating: chosen.rating,
+        ratingCount: chosen.ratingCount,
+        description: chosen.description,
+        publishedYear: chosen.publishedYear,
       };
     }
 

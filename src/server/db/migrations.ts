@@ -93,4 +93,13 @@ CREATE TABLE import_items (
 );
 `,
   },
+  {
+    name: '0001_book_enrichment',
+    sql: `
+ALTER TABLE books ADD COLUMN rating REAL;
+ALTER TABLE books ADD COLUMN rating_count INTEGER;
+ALTER TABLE books ADD COLUMN description TEXT;
+ALTER TABLE books ADD COLUMN published_year INTEGER;
+`,
+  },
 ];

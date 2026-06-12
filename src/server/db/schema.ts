@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const settings = sqliteTable('settings', {
   id: integer('id').primaryKey(),
@@ -37,6 +37,10 @@ export const books = sqliteTable('books', {
   status: text('status').notNull().default('watching'),
   source: text('source').notNull().default('manual'),
   notes: text('notes'),
+  rating: real('rating'),
+  ratingCount: integer('rating_count'),
+  description: text('description'),
+  publishedYear: integer('published_year'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });

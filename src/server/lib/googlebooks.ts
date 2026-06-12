@@ -11,6 +11,10 @@ const volumeSchema = z
         authors: z.array(z.string()).optional(),
         industryIdentifiers: z.array(z.object({ type: z.string(), identifier: z.string() })).optional(),
         imageLinks: z.object({ thumbnail: z.string().optional() }).passthrough().optional(),
+        averageRating: z.number().optional(),
+        ratingsCount: z.number().optional(),
+        description: z.string().optional(),
+        publishedDate: z.string().optional(),
       })
       .passthrough(),
   })
@@ -21,6 +25,10 @@ export interface BookMetadata {
   author?: string;
   isbn13?: string;
   coverUrl?: string;
+  rating?: number;
+  ratingCount?: number;
+  description?: string;
+  publishedYear?: number;
 }
 
 const GOOGLE_BOOKS_BASE = process.env.GOOGLE_BOOKS_API_BASE ?? 'https://www.googleapis.com/books/v1';
@@ -47,6 +55,10 @@ export async function searchGoogleBooks(query: string, maxResults = 8): Promise<
       isbn13: info.industryIdentifiers?.find((i) => i.type === 'ISBN_13')?.identifier,
       // Google returns http:// thumbnails; upgrade for mixed-content safety.
       coverUrl: info.imageLinks?.thumbnail?.replace(/^http:/, 'https:'),
+      rating: info.averageRating,
+      ratingCount: info.ratingsCount,
+      description: info.description,
+      publishedYear: info.publishedDate ? parseInt(info.publishedDate) : undefined,
     });
   }
   return out;

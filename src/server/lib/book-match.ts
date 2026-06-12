@@ -18,6 +18,10 @@ export interface MatchCandidate {
   coverUrl?: string;
   score: number;
   libraryNames: string[];
+  rating?: number;
+  ratingCount?: number;
+  description?: string;
+  publishedYear?: number;
 }
 
 export async function matchBook(db: Db, title: string, author?: string): Promise<MatchCandidate[]> {
@@ -51,6 +55,22 @@ export async function matchBook(db: Db, title: string, author?: string): Promise
     } catch {
       // fallback is best-effort
     }
+  } else {
+    // Enrich Thunder candidates with ratings/descriptions from Google Books.
+    // Results are cached in candidatesJson, so this only runs once per import line.
+    const enriched = await Promise.allSettled(
+      candidates.map((c) => searchGoogleBooks(`${c.title} ${c.author ?? ''}`.trim(), 1)),
+    );
+    candidates.forEach((c, i) => {
+      const r = enriched[i];
+      if (r.status === 'fulfilled' && r.value[0]) {
+        const g = r.value[0];
+        c.rating = g.rating;
+        c.ratingCount = g.ratingCount;
+        c.description = g.description;
+        c.publishedYear = g.publishedYear;
+      }
+    });
   }
 
   return candidates.sort((a, b) => b.score - a.score).slice(0, 5);
